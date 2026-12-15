@@ -1,0 +1,42 @@
+# Python environment
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Testing and development
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# macOS
+.DS_Store
+
+# Security and credentials
+.env
+.env.*
+!.env.example
+
+# Datasets
+data/raw/
+data/processed/
+
+# Model artifacts
+*.pt
+*.pth
+*.onnx
+*.mlmodel
+*.mlpackage/
+checkpoints/
+
+# Experiment tracking
+mlruns/
+logs/
+
+# Jupyter
+.ipynb_checkpoints/
+# Pretrained MediaPipe models
+assets/models/*.task
