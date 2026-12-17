@@ -5,6 +5,8 @@ from time import perf_counter
 
 import cv2
 
+from neurosync.features.landmark_features import extract_features
+
 from neurosync.perception.hand_tracker import (
     HandTracker,
     HAND_CONNECTIONS,
@@ -98,6 +100,11 @@ def main():
                     faces, width, height
                 )
 
+                packet = extract_features(
+                    hands, faces, poses, gaze,
+                    width, height
+                )
+
                 processing_ms = (
                     perf_counter() - start
                 ) * 1000
@@ -171,6 +178,10 @@ def main():
                     labels.append(
                         f"Mouth open: {face_state['mouth_open']}"
                     )
+
+                labels.append(
+                    f'Valid features: {packet.mask.sum()}/{len(packet.vector)}'
+                )
 
                 overlay = display.copy()
 
