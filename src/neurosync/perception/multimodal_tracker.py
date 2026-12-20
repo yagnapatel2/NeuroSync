@@ -5,6 +5,8 @@ from time import perf_counter
 
 import cv2
 
+from neurosync.temporal.sequence_buffer import TemporalBuffer
+
 from neurosync.features.landmark_features import extract_features
 
 from neurosync.perception.hand_tracker import (
@@ -55,6 +57,7 @@ def main():
         stack.callback(face.close)
 
         gaze = GazeTracker()
+        memory = TemporalBuffer()
 
         pose = PoseTracker()
         stack.callback(pose.close)
@@ -104,6 +107,9 @@ def main():
                     hands, faces, poses, gaze,
                     width, height
                 )
+
+                memory.append(start, packet)
+                sequence = memory.window()
 
                 processing_ms = (
                     perf_counter() - start
@@ -183,6 +189,12 @@ def main():
                     f'Valid features: {packet.mask.sum()}/{len(packet.vector)}'
                 )
 
+                labels.append(
+                    'Temporal: WARMING UP'
+                    if sequence is None
+                    else f'Temporal: {sequence.sampled.sum()}/20 samples'
+                )
+
                 overlay = display.copy()
 
                 cv2.rectangle(
@@ -229,6 +241,7 @@ def main():
                 if key == ord("c"):
 
                     if gaze.calibrate():
+                        memory.clear()
                         print("Gaze calibration successful.")
                     else:
                         print("Keep both eyes open.")
