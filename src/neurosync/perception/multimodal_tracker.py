@@ -1,11 +1,14 @@
 """NeuroSync unified multimodal intelligence engine."""
 
 from contextlib import ExitStack
+from textwrap import wrap
+from neurosync.audio.privacy_guard import PrivacyGuard
 from time import perf_counter
 
 import cv2
 
 from neurosync.temporal.sequence_buffer import TemporalBuffer
+from neurosync.inference.action_predictor import ActionPredictor
 
 from neurosync.features.landmark_features import extract_features
 
@@ -50,6 +53,18 @@ def main():
 
     with ExitStack() as stack:
 
+        speech = None
+
+        try:
+            speech = PrivacyGuard()
+            stack.callback(speech.close)
+            speech.start()
+            print("Voice intelligence: ENABLED")
+
+        except Exception as error:
+            print("Voice engine unavailable:", error)
+            speech = None
+
         hand = HandTracker()
         stack.callback(hand.close)
 
@@ -58,6 +73,11 @@ def main():
 
         gaze = GazeTracker()
         memory = TemporalBuffer()
+        predictor = ActionPredictor()
+
+        action = "calibrate_first"
+        score = None
+        last_prediction = 0.0
 
         pose = PoseTracker()
         stack.callback(pose.close)
@@ -110,6 +130,27 @@ def main():
 
                 memory.append(start, packet)
                 sequence = memory.window()
+
+                if gaze.baseline is None:
+                    predictor.reset()
+                    action, score = "calibrate_first", None
+
+                elif sequence is None:
+                    predictor.reset()
+                    action, score = "warming_up", None
+
+                elif not packet.mask.any():
+                    predictor.reset()
+                    action, score = "no_input", None
+
+                elif start - last_prediction >= 0.2:
+
+                    action, score = predictor.predict(
+                        sequence.features,
+                        sequence.mask,
+                    )
+
+                    last_prediction = start
 
                 processing_ms = (
                     perf_counter() - start
@@ -195,6 +236,15 @@ def main():
                     else f'Temporal: {sequence.sampled.sum()}/20 samples'
                 )
 
+                labels.append(
+                    f"Action: {action.replace('_', ' ').upper()}"
+                )
+
+                if score is not None:
+                    labels.append(
+                        f"Action score: {score:.1%}"
+                    )
+
                 overlay = display.copy()
 
                 cv2.rectangle(
@@ -223,13 +273,56 @@ def main():
 
                 cv2.putText(
                     display,
-                    "C: Calibrate | Q: Quit",
+                    "C: Calibrate | M: Mic | Q: Quit",
                     (20, height - 20),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.6,
                     (255, 255, 255),
                     1,
                 )
+
+                if speech is None:
+                    caption = "Microphone unavailable"
+
+                elif speech.status != "LISTENING":
+                    caption = speech.status
+
+                elif speech.transcript:
+                    caption = "Transcript: " + speech.transcript
+
+                else:
+                    caption = "Listening..."
+
+                caption = caption.encode(
+                    "ascii", "replace"
+                ).decode("ascii")
+
+                lines = wrap(
+                    caption,
+                    width=max(20, width // 15)
+                )[-3:]
+
+                top = height - 50 - len(lines) * 28
+
+                cv2.rectangle(
+                    display,
+                    (10, top),
+                    (width - 10, height - 42),
+                    (20, 20, 20),
+                    -1
+                )
+
+                for i, line in enumerate(lines):
+
+                    cv2.putText(
+                        display,
+                        line,
+                        (20, top + 25 + i * 28),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.65,
+                        (255, 255, 255),
+                        2
+                    )
 
                 cv2.imshow(
                     "NeuroSync | Multimodal Intelligence",
@@ -242,9 +335,16 @@ def main():
 
                     if gaze.calibrate():
                         memory.clear()
+                        predictor.reset()
+                        last_prediction = 0.0
                         print("Gaze calibration successful.")
                     else:
                         print("Keep both eyes open.")
+
+                elif key == ord("m"):
+
+                    if speech is not None:
+                        speech.toggle()
 
                 elif key == ord("q"):
                     break
